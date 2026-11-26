@@ -102,7 +102,7 @@ export const buildPresence = ({ settings, tracker, serviceStartedAt, activitySta
     ? settings.toolStyle === 'name' ? subject.tool : text.tool[category]
     : null;
   const file = category && FILE_CATEGORIES.includes(category) ? fileName(subject?.filePath ?? null) : null;
-  const tokens = subject ? tracker.totalTokens(subject.id) : 0;
+  const tokens = subject ? tracker.totalTokens(subject.id, settings.tokenCount) : 0;
   const branch = subject?.directory && visibility.branch !== 'hide' ? readBranch(subject.directory) : null;
 
   const values: Record<VariableId, string> = {

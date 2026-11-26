@@ -1,4 +1,4 @@
-import type { PresencePhase, PresetId, TemplateSlot, TimerMode, ToolStyle, VariableId, Visibility } from '../shared/settings.ts';
+import type { PresencePhase, PresetId, TemplateSlot, TimerMode, TokenCount, ToolStyle, VariableId, Visibility } from '../shared/settings.ts';
 
 export type PanelStrings = {
   tabs: { display: string; privacy: string; behavior: string; discord: string };
@@ -14,6 +14,8 @@ export type PanelStrings = {
   languageOptions: { en: string; ko: string };
   toolStyle: string;
   toolStyleOptions: Record<ToolStyle, string>;
+  tokenCount: string;
+  tokenCountOptions: Record<TokenCount, string>;
   templates: string;
   templateHelp: string;
   templateSlots: Record<TemplateSlot, string>;
@@ -68,6 +70,12 @@ export const STRINGS: Record<'en' | 'ko', PanelStrings> = {
     languageOptions: { en: 'English', ko: 'Korean' },
     toolStyle: 'Tool activity',
     toolStyleOptions: { category: 'Grouped (Editing, Running a command)', name: 'Tool names (edit, bash)' },
+    tokenCount: 'Token count',
+    tokenCountOptions: {
+      all: 'All tokens, including cache reads',
+      'without-cache-reads': 'Without cache reads',
+      output: 'Output and reasoning only',
+    },
     templates: 'Text',
     templateHelp: 'Leave a field empty to use the default shown in it. Text inside [ ] disappears when a value in it is hidden.',
     templateSlots: {
@@ -140,6 +148,12 @@ export const STRINGS: Record<'en' | 'ko', PanelStrings> = {
     languageOptions: { en: '영어', ko: '한국어' },
     toolStyle: '도구 활동 표시 방식',
     toolStyleOptions: { category: '범주로 묶기 (편집 중, 명령 실행 중)', name: '도구 이름 그대로 (edit, bash)' },
+    tokenCount: '토큰 집계 방식',
+    tokenCountOptions: {
+      all: '캐시 읽기를 포함한 전체 토큰',
+      'without-cache-reads': '캐시 읽기 제외',
+      output: '출력과 추론 토큰만',
+    },
     templates: '문구',
     templateHelp: '비워 두면 입력란에 보이는 기본 문구를 사용합니다. [ ] 안의 문구는 그 안의 값이 숨겨지면 함께 사라집니다.',
     templateSlots: {

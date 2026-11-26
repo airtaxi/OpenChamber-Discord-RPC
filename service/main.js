@@ -294,6 +294,13 @@ var VARIABLE_IDS = ["status", "project", "session", "tool", "file", "model", "to
 var UNMASKABLE_VARIABLES = ["status", "tokens", "sessions"];
 var TIMER_MODES = ["app", "activity", "turn", "none"];
 var TOOL_STYLES = ["category", "name"];
+var TOKEN_COUNTS = ["all", "without-cache-reads", "output"];
+var countTokens = (usage, mode) => {
+  if (mode === "output")
+    return usage.output + usage.reasoning;
+  const processed = usage.input + usage.output + usage.reasoning + usage.cacheWrite;
+  return mode === "all" ? processed + usage.cacheRead : processed;
+};
 var TEMPLATE_SLOTS = ["details", "state", "largeText", "smallText"];
 var PRESETS = {
   minimal: {
@@ -350,6 +357,7 @@ var createDefaultSettings = () => ({
   language: "en",
   visibility: { ...PRESETS.status },
   toolStyle: "category",
+  tokenCount: "all",
   templates: { details: null, state: null, largeText: null, smallText: null },
   buttons: [],
   timer: "activity",
@@ -403,6 +411,7 @@ var normalizeSettings = (input) => {
     language: pick(raw.language, LANGUAGES, defaults.language),
     visibility,
     toolStyle: pick(raw.toolStyle, TOOL_STYLES, defaults.toolStyle),
+    tokenCount: pick(raw.tokenCount, TOKEN_COUNTS, defaults.tokenCount),
     templates,
     buttons,
     timer: pick(raw.timer, TIMER_MODES, defaults.timer),
@@ -660,13 +669,20 @@ class DiscordIpcClient {
 var pendingToolNames = new Map;
 var asRecord = (value) => value && typeof value === "object" ? value : {};
 var asString = (value) => typeof value === "string" && value ? value : null;
-var sumTokens = (tokens) => {
+var readUsage = (tokens) => {
   const record = asRecord(tokens);
   const cache = asRecord(record.cache);
   const parts = [record.input, record.output, record.reasoning, cache.read, cache.write];
   if (!parts.some((part) => typeof part === "number"))
     return null;
-  return parts.reduce((sum, part) => sum + (typeof part === "number" ? part : 0), 0);
+  const number = (value) => typeof value === "number" ? value : 0;
+  return {
+    input: number(record.input),
+    output: number(record.output),
+    reasoning: number(record.reasoning),
+    cacheRead: number(cache.read),
+    cacheWrite: number(cache.write)
+  };
 };
 var toolFilePath = (input) => asString(input.path) ?? asString(input.filePath) ?? asString(input.file_path);
 var applyOpencodeEvent = (tracker, raw) => {
@@ -710,9 +726,9 @@ var applyOpencodeEvent = (tracker, raw) => {
       return;
     }
     case "session.usage.updated": {
-      const total = sumTokens(data.tokens);
-      if (sessionId && total !== null)
-        tracker.setSessionTokens(sessionId, total);
+      const usage = readUsage(data.tokens);
+      if (sessionId && usage)
+        tracker.setSessionTokens(sessionId, usage);
       return;
     }
     case "session.tool.input.started": {
@@ -1023,7 +1039,7 @@ var buildPresence = ({ settings, tracker, serviceStartedAt, activityStartedAt, n
   const category = subject?.tool ? toolCategory(subject.tool) : null;
   const toolLabel = subject?.tool && category ? settings.toolStyle === "name" ? subject.tool : text.tool[category] : null;
   const file = category && FILE_CATEGORIES.includes(category) ? fileName(subject?.filePath ?? null) : null;
-  const tokens = subject ? tracker.totalTokens(subject.id) : 0;
+  const tokens = subject ? tracker.totalTokens(subject.id, settings.tokenCount) : 0;
   const branch = subject?.directory && visibility.branch !== "hide" ? readBranch(subject.directory) : null;
   const values = {
     status: value("status", text.phase[phase], null),
@@ -1183,19 +1199,21 @@ class SessionTracker {
     session.model = model;
     this.onChange();
   }
-  setSessionTokens(id, total) {
+  setSessionTokens(id, usage) {
     const session = this.ensure(id);
-    if (session.reportedTokens === total)
+    if (session.reportedTokens && JSON.stringify(session.reportedTokens) === JSON.stringify(usage))
       return;
-    session.reportedTokens = total;
+    session.reportedTokens = usage;
     this.onChange();
   }
-  totalTokens(rootId) {
+  totalTokens(rootId, mode) {
     let total = 0;
     for (const session of [...this.sessions.values()]) {
+      if (!session.reportedTokens)
+        continue;
       if (session.id !== rootId && this.rootOf(session.id).id !== rootId)
         continue;
-      total += session.reportedTokens ?? 0;
+      total += countTokens(session.reportedTokens, mode);
     }
     return total;
   }

@@ -22,6 +22,23 @@ export type TimerMode = (typeof TIMER_MODES)[number];
 export const TOOL_STYLES = ['category', 'name'] as const;
 export type ToolStyle = (typeof TOOL_STYLES)[number];
 
+export const TOKEN_COUNTS = ['all', 'without-cache-reads', 'output'] as const;
+export type TokenCount = (typeof TOKEN_COUNTS)[number];
+
+/** A session's cumulative token usage as OpenCode reports it. */
+export type TokenUsage = { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };
+
+/**
+ * Totals token usage for display: `all` counts everything, including cached
+ * context read again on every step; `without-cache-reads` leaves those out;
+ * `output` counts only generated and reasoning tokens.
+ */
+export const countTokens = (usage: TokenUsage, mode: TokenCount): number => {
+  if (mode === 'output') return usage.output + usage.reasoning;
+  const processed = usage.input + usage.output + usage.reasoning + usage.cacheWrite;
+  return mode === 'all' ? processed + usage.cacheRead : processed;
+};
+
 export const TEMPLATE_SLOTS = ['details', 'state', 'largeText', 'smallText'] as const;
 export type TemplateSlot = (typeof TEMPLATE_SLOTS)[number];
 
@@ -35,6 +52,7 @@ export type Settings = {
   language: Language;
   visibility: Record<VariableId, Visibility>;
   toolStyle: ToolStyle;
+  tokenCount: TokenCount;
   templates: Record<TemplateSlot, string | null>;
   buttons: PresenceButton[];
   timer: TimerMode;
@@ -81,6 +99,7 @@ export const createDefaultSettings = (): Settings => ({
   language: 'en',
   visibility: { ...PRESETS.status },
   toolStyle: 'category',
+  tokenCount: 'all',
   templates: { details: null, state: null, largeText: null, smallText: null },
   buttons: [],
   timer: 'activity',
@@ -164,6 +183,7 @@ export const normalizeSettings = (input: unknown): Settings => {
     language: pick(raw.language, LANGUAGES, defaults.language),
     visibility,
     toolStyle: pick(raw.toolStyle, TOOL_STYLES, defaults.toolStyle),
+    tokenCount: pick(raw.tokenCount, TOKEN_COUNTS, defaults.tokenCount),
     templates,
     buttons,
     timer: pick(raw.timer, TIMER_MODES, defaults.timer),

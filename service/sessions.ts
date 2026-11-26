@@ -1,4 +1,4 @@
-import type { PresencePhase } from '../shared/settings.ts';
+import { countTokens, type PresencePhase, type TokenCount, type TokenUsage } from '../shared/settings.ts';
 
 export type TrackedSession = {
   id: string;
@@ -11,7 +11,7 @@ export type TrackedSession = {
   tool: string | null;
   filePath: string | null;
   model: string | null;
-  reportedTokens: number | null;
+  reportedTokens: TokenUsage | null;
 };
 
 /** Live state of every session the service has heard about. */
@@ -114,20 +114,21 @@ export class SessionTracker {
     this.onChange();
   }
 
-  /** Records a session's cumulative token total as OpenCode reports it. */
-  setSessionTokens(id: string, total: number): void {
+  /** Records a session's cumulative token usage as OpenCode reports it. */
+  setSessionTokens(id: string, usage: TokenUsage): void {
     const session = this.ensure(id);
-    if (session.reportedTokens === total) return;
-    session.reportedTokens = total;
+    if (session.reportedTokens && JSON.stringify(session.reportedTokens) === JSON.stringify(usage)) return;
+    session.reportedTokens = usage;
     this.onChange();
   }
 
-  /** Tokens spent by a session and every subagent under it. */
-  totalTokens(rootId: string): number {
+  /** Tokens spent by a session and every subagent under it, counted the given way. */
+  totalTokens(rootId: string, mode: TokenCount): number {
     let total = 0;
     for (const session of [...this.sessions.values()]) {
+      if (!session.reportedTokens) continue;
       if (session.id !== rootId && this.rootOf(session.id).id !== rootId) continue;
-      total += session.reportedTokens ?? 0;
+      total += countTokens(session.reportedTokens, mode);
     }
     return total;
   }

@@ -1,3 +1,4 @@
+import type { TokenUsage } from '../shared/settings.ts';
 import type { SessionTracker } from './sessions.ts';
 
 type EventEnvelope = { type?: unknown; data?: unknown; location?: unknown };
@@ -10,12 +11,19 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 
 const asString = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
-const sumTokens = (tokens: unknown): number | null => {
+const readUsage = (tokens: unknown): TokenUsage | null => {
   const record = asRecord(tokens);
   const cache = asRecord(record.cache);
   const parts = [record.input, record.output, record.reasoning, cache.read, cache.write];
   if (!parts.some((part) => typeof part === 'number')) return null;
-  return parts.reduce<number>((sum, part) => sum + (typeof part === 'number' ? part : 0), 0);
+  const number = (value: unknown) => (typeof value === 'number' ? value : 0);
+  return {
+    input: number(record.input),
+    output: number(record.output),
+    reasoning: number(record.reasoning),
+    cacheRead: number(cache.read),
+    cacheWrite: number(cache.write),
+  };
 };
 
 const toolFilePath = (input: Record<string, unknown>): string | null =>
@@ -62,8 +70,8 @@ export const applyOpencodeEvent = (tracker: SessionTracker, raw: unknown): void 
       return;
     }
     case 'session.usage.updated': {
-      const total = sumTokens(data.tokens);
-      if (sessionId && total !== null) tracker.setSessionTokens(sessionId, total);
+      const usage = readUsage(data.tokens);
+      if (sessionId && usage) tracker.setSessionTokens(sessionId, usage);
       return;
     }
     case 'session.tool.input.started': {

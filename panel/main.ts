@@ -5,9 +5,9 @@ import {
 } from '@openchamber/sdk/ui';
 import {
   DEFAULT_APPLICATION_ID, DEFAULT_IMAGE_BASE_URL, DEFAULT_TEMPLATES, IDLE_CLEAR_PRESETS, PRESETS, PRESET_IDS,
-  TEMPLATE_SLOTS, TIMER_MODES, TOOL_STYLES, UNMASKABLE_VARIABLES, VARIABLE_IDS, VISIBILITIES,
+  TEMPLATE_SLOTS, TIMER_MODES, TOKEN_COUNTS, TOOL_STYLES, UNMASKABLE_VARIABLES, VARIABLE_IDS, VISIBILITIES,
   matchingPreset, normalizeSettings,
-  type PresenceButton, type PresetId, type ServiceState, type Settings, type TimerMode, type ToolStyle,
+  type PresenceButton, type PresetId, type ServiceState, type Settings, type TimerMode, type TokenCount, type ToolStyle,
   type VariableId, type Visibility,
 } from '../shared/settings.ts';
 import { stringsFor, type PanelStrings } from './strings.ts';
@@ -231,6 +231,9 @@ const mountDisplayTab = (parent: HTMLElement) => {
   selectField<ToolStyle>(general, strings.toolStyle, settings.toolStyle,
     TOOL_STYLES.map((id) => ({ id, label: strings.toolStyleOptions[id] })),
     (toolStyle) => save({ toolStyle }));
+  selectField<TokenCount>(general, strings.tokenCount, settings.tokenCount,
+    TOKEN_COUNTS.map((id) => ({ id, label: strings.tokenCountOptions[id] })),
+    (tokenCount) => save({ tokenCount }));
 
   const templates = group(parent, strings.templates, strings.templateHelp);
   const variables = element('p', 'group-help mono', templates);

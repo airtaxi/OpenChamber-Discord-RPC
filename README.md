@@ -42,6 +42,7 @@ In OpenChamber, open **Settings → Extensions**, add this repository's URL, and
 | Per value | Show, Generic word, or Hide for each of `{status}`, `{project}`, `{session}`, `{tool}`, `{file}`, `{model}`, `{tokens}`, `{sessions}`, `{branch}` |
 | Language on Discord | English (default), Korean |
 | Tool activity | Grouped (`Editing`, `Running a command`) or tool names (`edit`, `bash`) |
+| Token count | All tokens including cache reads (default), without cache reads, or output and reasoning only |
 | Text | Templates for the two status lines and both image tooltips |
 | Buttons | Up to two `https` links (shown to other users on your profile) |
 | Timer | Since OpenChamber started, since the card appeared, current turn only, or none |
