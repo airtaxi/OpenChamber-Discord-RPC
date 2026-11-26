@@ -1,0 +1,59 @@
+{
+  "name": "openchamber-discord-rpc",
+  "version": "0.1.0",
+  "description": "Shows what your OpenChamber agents are doing as Discord Rich Presence.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bunx openchamber-guest-bundle panel/main.ts panel/main.js && bunx openchamber-guest-bundle background/main.ts background/main.js && bunx openchamber-guest-bundle --node service/main.ts service/main.js",
+    "check": "bunx openchamber-guest-check",
+    "icons": "bun scripts/render-icons.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": { "openchamber": ">=2.8.0" },
+    "id": "discord-rpc",
+    "name": "Discord Rich Presence",
+    "icon": "icon.svg",
+    "contributes": {
+      "panel": { "entry": "panel/index.html" },
+      "background": { "entry": "background/index.html" },
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "keepRunning": true,
+        "provides": ["opencode"],
+        "permissions": {
+          "sockets": [{
+            "id": "discord",
+            "candidates": {
+              "win32": ["//./pipe/discord-ipc-0"],
+              "linux": ["/run/user/1000/discord-ipc-0", "/tmp/discord-ipc-0"]
+            }
+          }]
+        }
+      },
+      "sessionEvents": {
+        "events": ["turn-started", "turn-finished", "turn-failed", "permission-asked", "question-asked", "session-archived", "session-deleted"]
+      },
+      "statusSection": {
+        "source": { "path": "/status", "interval": 5000 },
+        "title": "Discord"
+      },
+      "actions": [
+        { "id": "toggle-discord", "label": "Hide or show on Discord", "where": "session", "mode": "background", "icon": "discord-line" }
+      ]
+    }
+  },
+  "dependencies": {
+    "@openchamber/sdk": "2.8.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/bun": "latest",
+    "remixicon": "^4.9.1",
+    "typescript": "^5.9.0"
+  }
+}
