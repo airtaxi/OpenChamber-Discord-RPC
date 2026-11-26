@@ -178,10 +178,12 @@ const mountConnection = (parent: HTMLElement) => {
 
 /* Shared field helpers */
 
-const group = (parent: HTMLElement, title: string, help?: string): HTMLElement => {
+const group = (parent: HTMLElement, title: string | null, help?: string): HTMLElement => {
   const section = element('section', 'group', parent);
-  const heading = element('h2', 'group-title', section);
-  heading.textContent = title;
+  if (title) {
+    const heading = element('h2', 'group-title', section);
+    heading.textContent = title;
+  }
   if (help) {
     const text = element('p', 'group-help', section);
     text.textContent = help;
@@ -211,7 +213,7 @@ const selectField = <T extends string>(
 /* Display tab */
 
 const mountDisplayTab = (parent: HTMLElement) => {
-  const general = group(parent, strings.tabs.display);
+  const general = group(parent, null);
   const templateFields = new Map<string, TextFieldHandle>();
 
   const refreshPlaceholders = () => {
@@ -277,7 +279,7 @@ const mountDisplayTab = (parent: HTMLElement) => {
 /* Privacy tab */
 
 const mountPrivacyTab = (parent: HTMLElement) => {
-  const visibility = group(parent, strings.tabs.privacy);
+  const visibility = group(parent, null);
   const presetOptions = [...PRESET_IDS, 'custom' as const].map((id) => ({ id, label: strings.presetOptions[id] }));
   const rows = new Map<VariableId, SelectHandle>();
 
@@ -358,7 +360,7 @@ const mountPrivacyTab = (parent: HTMLElement) => {
 /* Behavior tab */
 
 const mountBehaviorTab = (parent: HTMLElement) => {
-  const behavior = group(parent, strings.tabs.behavior);
+  const behavior = group(parent, null);
   selectField<TimerMode>(behavior, strings.timer, settings.timer,
     TIMER_MODES.map((id) => ({ id, label: strings.timerOptions[id] })),
     (timer) => save({ timer }));

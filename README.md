@@ -6,6 +6,10 @@ Displays what your OpenChamber agents are doing on your Discord profile: whether
 
 By default, identifying details like project and file names are hidden or replaced with generic words until you choose to show them.
 
+| Display | Privacy | Behavior | Discord |
+|---|---|---|---|
+| <img src="docs/screenshots/en/display.png" alt="Display settings" width="200"> | <img src="docs/screenshots/en/privacy.png" alt="Privacy settings" width="200"> | <img src="docs/screenshots/en/behavior.png" alt="Behavior settings" width="200"> | <img src="docs/screenshots/en/discord.png" alt="Discord settings" width="200"> |
+
 ## Requirements
 
 - OpenChamber 2.8.0 or later, running as the desktop app or on a local web server.

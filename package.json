@@ -13,37 +13,69 @@
   },
   "openchamber": {
     "apiVersion": 1,
-    "engines": { "openchamber": ">=2.8.0" },
+    "engines": {
+      "openchamber": ">=2.8.0"
+    },
     "id": "discord-rpc",
     "name": "Discord Rich Presence",
     "icon": "icon.svg",
     "contributes": {
-      "panel": { "entry": "panel/index.html" },
-      "background": { "entry": "background/index.html" },
+      "panel": {
+        "entry": "panel/index.html"
+      },
+      "background": {
+        "entry": "background/index.html"
+      },
       "service": {
         "entry": "service/main.js",
         "runtime": "host",
         "keepRunning": true,
-        "provides": ["opencode"],
+        "provides": [
+          "opencode"
+        ],
         "permissions": {
-          "sockets": [{
-            "id": "discord",
-            "candidates": {
-              "win32": ["//./pipe/discord-ipc-0"],
-              "linux": ["/run/user/1000/discord-ipc-0", "/tmp/discord-ipc-0"]
+          "sockets": [
+            {
+              "id": "discord",
+              "candidates": {
+                "win32": [
+                  "//./pipe/discord-ipc-0"
+                ],
+                "linux": [
+                  "/run/user/1000/discord-ipc-0",
+                  "/tmp/discord-ipc-0"
+                ]
+              }
             }
-          }]
+          ]
         }
       },
       "sessionEvents": {
-        "events": ["turn-started", "turn-finished", "turn-failed", "permission-asked", "question-asked", "session-archived", "session-deleted"]
+        "events": [
+          "turn-started",
+          "turn-finished",
+          "turn-failed",
+          "permission-asked",
+          "question-asked",
+          "session-archived",
+          "session-deleted"
+        ]
       },
       "statusSection": {
-        "source": { "path": "/status", "interval": 5000 },
+        "source": {
+          "path": "/status",
+          "interval": 5000
+        },
         "title": "Discord"
       },
       "actions": [
-        { "id": "toggle-discord", "label": "Hide or show on Discord", "where": "session", "mode": "background", "icon": "discord-line" }
+        {
+          "id": "toggle-discord",
+          "label": "Hide or show on Discord",
+          "where": "session",
+          "mode": "background",
+          "icon": "discord-line"
+        }
       ]
     }
   },

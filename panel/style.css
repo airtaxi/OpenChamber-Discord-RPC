@@ -186,6 +186,15 @@ body {
   border-top: 1px solid var(--oc-border);
 }
 
+.visibility-select .oc-sdk-select,
+.visibility-select .oc-sdk-trigger {
+  width: 100%;
+}
+
+.visibility-select .oc-sdk-trigger {
+  justify-content: space-between;
+}
+
 .visibility-label {
   font-size: 0.875em;
 }
