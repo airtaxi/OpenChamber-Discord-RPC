@@ -11,7 +11,7 @@ export type TrackedSession = {
   tool: string | null;
   filePath: string | null;
   model: string | null;
-  messageTokens: Map<string, number>;
+  reportedTokens: number | null;
 };
 
 /** Live state of every session the service has heard about. */
@@ -44,7 +44,8 @@ export class SessionTracker {
     if (!session) {
       session = {
         id, parentId: null, directory: null, title: null, phase: 'idle', turnStartedAt: null,
-        lastActivityAt: Date.now(), tool: null, filePath: null, model: null, messageTokens: new Map(),
+        lastActivityAt: Date.now(), tool: null, filePath: null, model: null,
+        reportedTokens: null,
       };
       this.sessions.set(id, session);
     }
@@ -106,26 +107,27 @@ export class SessionTracker {
     this.onChange();
   }
 
-  setMessageUsage(id: string, messageId: string, model: string | null, tokens: number | null): void {
+  setModel(id: string, model: string): void {
     const session = this.ensure(id);
-    let changed = false;
-    if (model && session.model !== model) {
-      session.model = model;
-      changed = true;
-    }
-    if (tokens !== null && session.messageTokens.get(messageId) !== tokens) {
-      session.messageTokens.set(messageId, tokens);
-      changed = true;
-    }
-    if (changed) this.onChange();
+    if (session.model === model) return;
+    session.model = model;
+    this.onChange();
+  }
+
+  /** Records a session's cumulative token total as OpenCode reports it. */
+  setSessionTokens(id: string, total: number): void {
+    const session = this.ensure(id);
+    if (session.reportedTokens === total) return;
+    session.reportedTokens = total;
+    this.onChange();
   }
 
   /** Tokens spent by a session and every subagent under it. */
   totalTokens(rootId: string): number {
     let total = 0;
-    for (const session of this.sessions.values()) {
+    for (const session of [...this.sessions.values()]) {
       if (session.id !== rootId && this.rootOf(session.id).id !== rootId) continue;
-      for (const value of session.messageTokens.values()) total += value;
+      total += session.reportedTokens ?? 0;
     }
     return total;
   }

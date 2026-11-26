@@ -1,6 +1,9 @@
 import type { SessionTracker } from './sessions.ts';
 
-type EventEnvelope = { type?: unknown; properties?: unknown; payload?: unknown };
+type EventEnvelope = { type?: unknown; data?: unknown; location?: unknown };
+
+/** Tool names announced before their input arrives, keyed by tool call id. */
+const pendingToolNames = new Map<string, string>();
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -16,88 +19,68 @@ const sumTokens = (tokens: unknown): number | null => {
 };
 
 const toolFilePath = (input: Record<string, unknown>): string | null =>
-  asString(input.filePath) ?? asString(input.file_path) ?? asString(input.path);
+  asString(input.path) ?? asString(input.filePath) ?? asString(input.file_path);
 
-/** Applies one OpenCode bus event to the tracker. */
+/**
+ * Applies one OpenCode 2.x event (`{ type, data, location }`) to the tracker.
+ * Turn phases come from OpenChamber's session events; this stream adds the
+ * tool, file, model and token details.
+ */
 export const applyOpencodeEvent = (tracker: SessionTracker, raw: unknown): void => {
-  const outer = asRecord(raw) as EventEnvelope;
-  const event = (outer.payload && typeof outer.payload === 'object' ? outer.payload : outer) as EventEnvelope;
+  const event = asRecord(raw) as EventEnvelope;
   const type = asString(event.type);
-  const properties = asRecord(event.properties);
+  const data = asRecord(event.data);
+  const locationDirectory = asString(asRecord(event.location).directory);
   if (!type) return;
+
+  const sessionId = asString(data.sessionID);
+  if (sessionId && locationDirectory) tracker.updateInfo(sessionId, { directory: locationDirectory });
 
   switch (type) {
     case 'session.created':
     case 'session.updated': {
-      const info = asRecord(properties.info);
-      const id = asString(info.id);
+      const info = asRecord(data.info ?? data);
+      const id = asString(info.id) ?? asString(info.sessionID);
       if (!id) return;
       tracker.updateInfo(id, {
         parentId: asString(info.parentID),
-        directory: asString(info.directory),
+        directory: asString(info.directory) ?? locationDirectory,
         title: asString(info.title),
       });
       return;
     }
     case 'session.deleted': {
-      const id = asString(asRecord(properties.info).id);
+      const id = asString(asRecord(data.info).id) ?? sessionId;
       if (id) tracker.remove(id);
       return;
     }
-    case 'session.status': {
-      const id = asString(properties.sessionID);
-      const status = asString(asRecord(properties.status).type);
-      if (!id || !status) return;
-      const session = tracker.ensure(id);
-      if (status === 'busy' || status === 'retry') {
-        if (session.phase !== 'waiting') tracker.setPhase(id, 'working');
-      } else if (status === 'idle' && session.phase !== 'failed') {
-        tracker.setPhase(id, 'idle');
-      }
+    case 'session.step.started': {
+      if (!sessionId) return;
+      const modelId = asString(asRecord(data.model).id);
+      if (modelId) tracker.setModel(sessionId, modelId);
+      if (tracker.rootOf(sessionId).phase !== 'waiting') tracker.setPhase(sessionId, 'working');
       return;
     }
-    case 'session.idle': {
-      const id = asString(properties.sessionID);
-      if (id && tracker.ensure(id).phase !== 'failed') tracker.setPhase(id, 'idle');
+    case 'session.usage.updated': {
+      const total = sumTokens(data.tokens);
+      if (sessionId && total !== null) tracker.setSessionTokens(sessionId, total);
       return;
     }
-    case 'session.error': {
-      const id = asString(properties.sessionID);
-      if (id) tracker.setPhase(id, 'failed');
+    case 'session.tool.input.started': {
+      const callId = asString(data.id);
+      const name = asString(data.name);
+      if (!callId || !name || !sessionId) return;
+      pendingToolNames.set(callId, name);
+      if (pendingToolNames.size > 200) pendingToolNames.delete(pendingToolNames.keys().next().value as string);
+      tracker.setTool(sessionId, name, null);
       return;
     }
-    case 'permission.asked':
-    case 'permission.updated':
-    case 'question.asked': {
-      const id = asString(properties.sessionID);
-      if (id) tracker.setPhase(id, 'waiting');
-      return;
-    }
-    case 'permission.replied':
-    case 'question.replied':
-    case 'question.rejected': {
-      const id = asString(properties.sessionID);
-      if (id && tracker.rootOf(id).phase === 'waiting') tracker.setPhase(tracker.rootOf(id).id, 'working');
-      return;
-    }
-    case 'message.updated': {
-      const info = asRecord(properties.info);
-      if (info.role !== 'assistant') return;
-      const sessionId = asString(info.sessionID);
-      const messageId = asString(info.id);
-      if (!sessionId || !messageId) return;
-      tracker.setMessageUsage(sessionId, messageId, asString(info.modelID), sumTokens(info.tokens));
-      return;
-    }
-    case 'message.part.updated': {
-      const part = asRecord(properties.part);
-      if (part.type !== 'tool') return;
-      const sessionId = asString(part.sessionID);
-      const tool = asString(part.tool);
-      const state = asRecord(part.state);
-      const status = asString(state.status);
-      if (!sessionId || !tool || (status !== 'running' && status !== 'pending')) return;
-      tracker.setTool(sessionId, tool, toolFilePath(asRecord(state.input)));
+    case 'session.tool.called': {
+      const callId = asString(data.id);
+      const name = (callId ? pendingToolNames.get(callId) : undefined) ?? asString(data.name);
+      if (callId) pendingToolNames.delete(callId);
+      if (!sessionId || !name) return;
+      tracker.setTool(sessionId, name, toolFilePath(asRecord(data.input)));
       return;
     }
     default:
@@ -118,7 +101,7 @@ export class OpencodeEventStream {
     private readonly baseUrl: string,
     private readonly token: string,
     private readonly onEvent: (event: unknown) => void,
-    private readonly onState: (state: 'connected' | 'connecting' | 'unavailable') => void,
+    private readonly onState: (state: 'connected' | 'connecting' | 'unavailable', detail?: string) => void,
   ) {}
 
   start(): void {
@@ -152,8 +135,8 @@ export class OpencodeEventStream {
       try {
         await this.readOnce();
         this.delayMs = 1000;
-      } catch {
-        this.onState('unavailable');
+      } catch (error) {
+        this.onState('unavailable', error instanceof Error ? error.message : String(error));
         this.delayMs = Math.min(this.delayMs * 2, 30000);
       }
       if (this.stopped) return;
@@ -167,7 +150,10 @@ export class OpencodeEventStream {
       headers: { Authorization: `Bearer ${this.token}`, Accept: 'text/event-stream' },
       signal: this.controller.signal,
     });
-    if (!response.ok || !response.body) throw new Error(`status ${response.status}`);
+    if (!response.ok || !response.body) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(`status ${response.status} ${detail.slice(0, 500)}`);
+    }
     this.onState('connected');
 
     const decoder = new TextDecoder();

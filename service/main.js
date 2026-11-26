@@ -657,6 +657,7 @@ class DiscordIpcClient {
 }
 
 // service/opencode-events.ts
+var pendingToolNames = new Map;
 var asRecord = (value) => value && typeof value === "object" ? value : {};
 var asString = (value) => typeof value === "string" && value ? value : null;
 var sumTokens = (tokens) => {
@@ -667,98 +668,72 @@ var sumTokens = (tokens) => {
     return null;
   return parts.reduce((sum, part) => sum + (typeof part === "number" ? part : 0), 0);
 };
-var toolFilePath = (input) => asString(input.filePath) ?? asString(input.file_path) ?? asString(input.path);
+var toolFilePath = (input) => asString(input.path) ?? asString(input.filePath) ?? asString(input.file_path);
 var applyOpencodeEvent = (tracker, raw) => {
-  const outer = asRecord(raw);
-  const event = outer.payload && typeof outer.payload === "object" ? outer.payload : outer;
+  const event = asRecord(raw);
   const type = asString(event.type);
-  const properties = asRecord(event.properties);
+  const data = asRecord(event.data);
+  const locationDirectory = asString(asRecord(event.location).directory);
   if (!type)
     return;
+  const sessionId = asString(data.sessionID);
+  if (sessionId && locationDirectory)
+    tracker.updateInfo(sessionId, { directory: locationDirectory });
   switch (type) {
     case "session.created":
     case "session.updated": {
-      const info = asRecord(properties.info);
-      const id = asString(info.id);
+      const info = asRecord(data.info ?? data);
+      const id = asString(info.id) ?? asString(info.sessionID);
       if (!id)
         return;
       tracker.updateInfo(id, {
         parentId: asString(info.parentID),
-        directory: asString(info.directory),
+        directory: asString(info.directory) ?? locationDirectory,
         title: asString(info.title)
       });
       return;
     }
     case "session.deleted": {
-      const id = asString(asRecord(properties.info).id);
+      const id = asString(asRecord(data.info).id) ?? sessionId;
       if (id)
         tracker.remove(id);
       return;
     }
-    case "session.status": {
-      const id = asString(properties.sessionID);
-      const status = asString(asRecord(properties.status).type);
-      if (!id || !status)
+    case "session.step.started": {
+      if (!sessionId)
         return;
-      const session = tracker.ensure(id);
-      if (status === "busy" || status === "retry") {
-        if (session.phase !== "waiting")
-          tracker.setPhase(id, "working");
-      } else if (status === "idle" && session.phase !== "failed") {
-        tracker.setPhase(id, "idle");
-      }
+      const modelId = asString(asRecord(data.model).id);
+      if (modelId)
+        tracker.setModel(sessionId, modelId);
+      if (tracker.rootOf(sessionId).phase !== "waiting")
+        tracker.setPhase(sessionId, "working");
       return;
     }
-    case "session.idle": {
-      const id = asString(properties.sessionID);
-      if (id && tracker.ensure(id).phase !== "failed")
-        tracker.setPhase(id, "idle");
+    case "session.usage.updated": {
+      const total = sumTokens(data.tokens);
+      if (sessionId && total !== null)
+        tracker.setSessionTokens(sessionId, total);
       return;
     }
-    case "session.error": {
-      const id = asString(properties.sessionID);
-      if (id)
-        tracker.setPhase(id, "failed");
-      return;
-    }
-    case "permission.asked":
-    case "permission.updated":
-    case "question.asked": {
-      const id = asString(properties.sessionID);
-      if (id)
-        tracker.setPhase(id, "waiting");
-      return;
-    }
-    case "permission.replied":
-    case "question.replied":
-    case "question.rejected": {
-      const id = asString(properties.sessionID);
-      if (id && tracker.rootOf(id).phase === "waiting")
-        tracker.setPhase(tracker.rootOf(id).id, "working");
-      return;
-    }
-    case "message.updated": {
-      const info = asRecord(properties.info);
-      if (info.role !== "assistant")
+    case "session.tool.input.started": {
+      const callId = asString(data.id);
+      const name = asString(data.name);
+      if (!callId || !name || !sessionId)
         return;
-      const sessionId = asString(info.sessionID);
-      const messageId = asString(info.id);
-      if (!sessionId || !messageId)
-        return;
-      tracker.setMessageUsage(sessionId, messageId, asString(info.modelID), sumTokens(info.tokens));
+      pendingToolNames.set(callId, name);
+      if (pendingToolNames.size > 200)
+        pendingToolNames.delete(pendingToolNames.keys().next().value);
+      tracker.setTool(sessionId, name, null);
       return;
     }
-    case "message.part.updated": {
-      const part = asRecord(properties.part);
-      if (part.type !== "tool")
+    case "session.tool.called": {
+      const callId = asString(data.id);
+      const name = (callId ? pendingToolNames.get(callId) : undefined) ?? asString(data.name);
+      if (callId)
+        pendingToolNames.delete(callId);
+      if (!sessionId || !name)
         return;
-      const sessionId = asString(part.sessionID);
-      const tool = asString(part.tool);
-      const state = asRecord(part.state);
-      const status = asString(state.status);
-      if (!sessionId || !tool || status !== "running" && status !== "pending")
-        return;
-      tracker.setTool(sessionId, tool, toolFilePath(asRecord(state.input)));
+      tracker.setTool(sessionId, name, toolFilePath(asRecord(data.input)));
       return;
     }
     default:
@@ -807,8 +782,8 @@ class OpencodeEventStream {
       try {
         await this.readOnce();
         this.delayMs = 1000;
-      } catch {
-        this.onState("unavailable");
+      } catch (error) {
+        this.onState("unavailable", error instanceof Error ? error.message : String(error));
         this.delayMs = Math.min(this.delayMs * 2, 30000);
       }
       if (this.stopped)
@@ -822,8 +797,10 @@ class OpencodeEventStream {
       headers: { Authorization: `Bearer ${this.token}`, Accept: "text/event-stream" },
       signal: this.controller.signal
     });
-    if (!response.ok || !response.body)
-      throw new Error(`status ${response.status}`);
+    if (!response.ok || !response.body) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`status ${response.status} ${detail.slice(0, 500)}`);
+    }
     this.onState("connected");
     const decoder = new TextDecoder;
     let pending = "";
@@ -1138,7 +1115,7 @@ class SessionTracker {
         tool: null,
         filePath: null,
         model: null,
-        messageTokens: new Map
+        reportedTokens: null
       };
       this.sessions.set(id, session);
     }
@@ -1199,27 +1176,26 @@ class SessionTracker {
     }
     this.onChange();
   }
-  setMessageUsage(id, messageId, model, tokens) {
+  setModel(id, model) {
     const session = this.ensure(id);
-    let changed = false;
-    if (model && session.model !== model) {
-      session.model = model;
-      changed = true;
-    }
-    if (tokens !== null && session.messageTokens.get(messageId) !== tokens) {
-      session.messageTokens.set(messageId, tokens);
-      changed = true;
-    }
-    if (changed)
-      this.onChange();
+    if (session.model === model)
+      return;
+    session.model = model;
+    this.onChange();
+  }
+  setSessionTokens(id, total) {
+    const session = this.ensure(id);
+    if (session.reportedTokens === total)
+      return;
+    session.reportedTokens = total;
+    this.onChange();
   }
   totalTokens(rootId) {
     let total = 0;
-    for (const session of this.sessions.values()) {
+    for (const session of [...this.sessions.values()]) {
       if (session.id !== rootId && this.rootOf(session.id).id !== rootId)
         continue;
-      for (const value of session.messageTokens.values())
-        total += value;
+      total += session.reportedTokens ?? 0;
     }
     return total;
   }
@@ -1353,6 +1329,18 @@ var discordStatus = { state: "not-found" };
 var lastResult = null;
 var lastSentActivity = "";
 var lastEmitted = "";
+var debugLogPath = path3.join(dataDirectory, "events.log");
+var debugEnabled = fs2.existsSync(path3.join(dataDirectory, "debug-events"));
+var debugLines = 0;
+var debugLog = (line) => {
+  if (!debugEnabled || debugLines >= 1000)
+    return;
+  debugLines += 1;
+  try {
+    fs2.appendFileSync(debugLogPath, `${new Date().toISOString()} ${line.slice(0, 4000)}
+`);
+  } catch {}
+};
 var discord = new DiscordIpcClient(preferredPipe, (status) => {
   discordStatus = status;
   if (status.state === "connected")
@@ -1406,6 +1394,7 @@ var update = () => {
   const serialized = JSON.stringify(activity);
   if (serialized !== lastSentActivity) {
     lastSentActivity = serialized;
+    debugLog(`[activity] ${serialized}`);
     discord.setActivity(effectiveApplicationId(settings), activity).catch(() => {
       return;
     });
@@ -1428,7 +1417,11 @@ setInterval(() => {
     });
 }, RETRY_MS);
 if (env.OPENCHAMBER_OPENCODE_URL && token) {
-  const stream = new OpencodeEventStream(env.OPENCHAMBER_OPENCODE_URL, token, (event) => applyOpencodeEvent(tracker, event), (state) => {
+  const stream = new OpencodeEventStream(env.OPENCHAMBER_OPENCODE_URL, token, (event) => {
+    debugLog(JSON.stringify(event));
+    applyOpencodeEvent(tracker, event);
+  }, (state, detail) => {
+    debugLog(`[stream] ${state}${detail ? ` ${detail}` : ""}`);
     opencodeState = state;
     publish();
   });

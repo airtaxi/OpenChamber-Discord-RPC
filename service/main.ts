@@ -63,6 +63,20 @@ let lastResult: PresenceResult | null = null;
 let lastSentActivity = '';
 let lastEmitted = '';
 
+/** When `debug-events` exists in the data folder, raw stream events are appended to `events.log`. */
+const debugLogPath = path.join(dataDirectory, 'events.log');
+const debugEnabled = fs.existsSync(path.join(dataDirectory, 'debug-events'));
+let debugLines = 0;
+const debugLog = (line: string): void => {
+  if (!debugEnabled || debugLines >= 1000) return;
+  debugLines += 1;
+  try {
+    fs.appendFileSync(debugLogPath, `${new Date().toISOString()} ${line.slice(0, 4000)}\n`);
+  } catch {
+    // Logging never blocks presence updates.
+  }
+};
+
 const discord = new DiscordIpcClient(preferredPipe, (status) => {
   discordStatus = status;
   if (status.state === 'connected') lastSentActivity = '';
@@ -113,6 +127,7 @@ const update = (): void => {
   const serialized = JSON.stringify(activity);
   if (serialized !== lastSentActivity) {
     lastSentActivity = serialized;
+    debugLog(`[activity] ${serialized}`);
     void discord.setActivity(effectiveApplicationId(settings), activity).catch(() => undefined);
   }
   publish();
@@ -136,8 +151,12 @@ if (env.OPENCHAMBER_OPENCODE_URL && token) {
   const stream = new OpencodeEventStream(
     env.OPENCHAMBER_OPENCODE_URL,
     token,
-    (event) => applyOpencodeEvent(tracker, event),
-    (state) => {
+    (event) => {
+      debugLog(JSON.stringify(event));
+      applyOpencodeEvent(tracker, event);
+    },
+    (state, detail) => {
+      debugLog(`[stream] ${state}${detail ? ` ${detail}` : ''}`);
       opencodeState = state;
       publish();
     },
