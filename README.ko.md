@@ -6,9 +6,11 @@ OpenChamber 에이전트가 지금 무엇을 하고 있는지 Discord 프로필�
 
 기본 설정에서는 프로젝트나 파일 이름처럼 식별 가능한 세부 정보를 숨기거나 일반 단어로 가려 두며, 사용자가 직접 공개하도록 바꿀 수 있습니다.
 
-| 표시 | 공개 범위 | 동작 | Discord |
-|---|---|---|---|
-| <img src="docs/screenshots/ko/display.png" alt="표시 설정" width="200"> | <img src="docs/screenshots/ko/privacy.png" alt="공개 범위 설정" width="200"> | <img src="docs/screenshots/ko/behavior.png" alt="동작 설정" width="200"> | <img src="docs/screenshots/ko/discord.png" alt="Discord 설정" width="200"> |
+| 표시 | 공개 범위 |
+|---|---|
+| <img src="docs/screenshots/ko/display.png" alt="표시 설정" width="320"> | <img src="docs/screenshots/ko/privacy.png" alt="공개 범위 설정" width="320"> |
+| **동작** | **Discord** |
+| <img src="docs/screenshots/ko/behavior.png" alt="동작 설정" width="320"> | <img src="docs/screenshots/ko/discord.png" alt="Discord 설정" width="320"> |
 
 ## 요구 사항
 
